@@ -10,7 +10,10 @@
 
   const REPLAY_BASE_CELL_DELAY = 75;    // ms per painted cell at 1x speed
   const REPLAY_BASE_FILL_DELAY = 18;    // ms per flood-filled cell at 1x speed
+  const REPLAY_BASE_CLEAR_DELAY = 10;   // ms per cleared cell at 1x speed
   const REPLAY_BASE_STROKE_PAUSE = 160; // ms pause between strokes at 1x speed
+
+  const ALLOWED_ACTION_TYPES = new Set(['brush', 'eraser', 'fill', 'clear']);
 
   const EXPORT_SIZE = 512;              // 512x512 crisp PNG (32px per cell)
 
@@ -43,10 +46,15 @@
   let isReplaying = false;
   let replaySpeed = 1;                              // 1 | 2 | 4
   let replayTimer = null;
+  let replayTimerFn = null;
+  let replayTimerBaseDelay = 0;
+  let replayTimerMinDelay = 4;
+  let replayTimerScheduledAt = 0;
   let replayStrokeIndex = 0;
   let replayChangeIndex = 0;
   let replayTotalCells = 0;
   let replayCellsDone = 0;
+  let lastAnnouncedReplayState = false;
 
   /* -------------------------------------------------------------------------
    * DOM References
@@ -76,6 +84,7 @@
     replayTicks: document.getElementById('replay-ticks'),
     replayStepText: document.getElementById('replay-step-text'),
     replayLockBadge: document.getElementById('replay-lock-badge'),
+    replayStatusLive: document.getElementById('replay-status-live'),
 
     toolButtons: Array.from(document.querySelectorAll('.tool-btn')),
     speedButtons: Array.from(document.querySelectorAll('.speed-btn')),
@@ -117,7 +126,6 @@
       cell.dataset.index = String(index);
       cell.dataset.row = String(row);
       cell.dataset.col = String(col);
-      cell.setAttribute('role', 'gridcell');
       cell.setAttribute('aria-label', `Row ${row + 1}, Column ${col + 1}`);
 
       cellElements[index] = cell;
@@ -164,18 +172,42 @@
     return /^#[0-9a-f]{6}$/.test(trimmed) ? trimmed : null;
   }
 
+  function sanitizeColorField(value) {
+    if (value === null || value === undefined || value === '') {
+      return { valid: true, color: null };
+    }
+    const normalized = normalizeColor(value);
+    if (normalized === null) {
+      return { valid: false, color: null };
+    }
+    return { valid: true, color: normalized };
+  }
+
   function sanitizeChanges(changes) {
     if (!Array.isArray(changes)) return [];
     const cleaned = [];
+    const seenIndices = new Set();
+
     for (let i = 0; i < changes.length; i += 1) {
       const item = changes[i];
       if (!item || typeof item !== 'object') continue;
-      const idx = Number(item.index);
+
+      const idx = item.index;
       if (!Number.isInteger(idx) || idx < 0 || idx >= CELL_COUNT) continue;
+      if (seenIndices.has(idx)) continue;
+
+      const prevParsed = sanitizeColorField(item.prevColor);
+      const nextParsed = sanitizeColorField(item.nextColor);
+      if (!prevParsed.valid || !nextParsed.valid) continue;
+
+      // Reject no-op entries where prevColor === nextColor.
+      if (prevParsed.color === nextParsed.color) continue;
+
+      seenIndices.add(idx);
       cleaned.push({
         index: idx,
-        prevColor: normalizeColor(item.prevColor),
-        nextColor: normalizeColor(item.nextColor),
+        prevColor: prevParsed.color,
+        nextColor: nextParsed.color,
       });
     }
     return cleaned;
@@ -187,11 +219,16 @@
     for (let i = 0; i < stack.length; i += 1) {
       const action = stack[i];
       if (!action || typeof action !== 'object') continue;
+      if (!ALLOWED_ACTION_TYPES.has(action.type)) continue;
+
       const changes = sanitizeChanges(action.changes);
       if (changes.length === 0) continue;
+
       cleaned.push({
-        type: typeof action.type === 'string' ? action.type : 'brush',
-        timestamp: typeof action.timestamp === 'number' ? action.timestamp : Date.now(),
+        type: action.type,
+        timestamp: typeof action.timestamp === 'number' && Number.isFinite(action.timestamp)
+          ? action.timestamp
+          : Date.now(),
         changes,
       });
     }
@@ -199,6 +236,8 @@
   }
 
   function saveState() {
+    // Never persist a half-replayed DOM frame.
+    if (isReplaying) return;
     try {
       const payload = JSON.stringify({ gridState, undoStack, redoStack });
       window.localStorage.setItem(STORAGE_KEY, payload);
@@ -213,12 +252,30 @@
       if (!raw) return;
 
       const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
 
-      if (Array.isArray(parsed.gridState) && parsed.gridState.length === CELL_COUNT) {
-        gridState = parsed.gridState.map(normalizeColor);
+      // If saved gridState is missing, wrong length, or contains invalid values,
+      // reset both grid and history so canvas state and stacks never diverge.
+      if (!Array.isArray(parsed.gridState) || parsed.gridState.length !== CELL_COUNT) {
+        gridState = new Array(CELL_COUNT).fill(null);
+        undoStack = [];
+        redoStack = [];
+        return;
       }
 
+      const loadedGrid = new Array(CELL_COUNT);
+      for (let i = 0; i < CELL_COUNT; i += 1) {
+        const cellParsed = sanitizeColorField(parsed.gridState[i]);
+        if (!cellParsed.valid) {
+          gridState = new Array(CELL_COUNT).fill(null);
+          undoStack = [];
+          redoStack = [];
+          return;
+        }
+        loadedGrid[i] = cellParsed.color;
+      }
+
+      gridState = loadedGrid;
       undoStack = sanitizeStack(parsed.undoStack);
       redoStack = sanitizeStack(parsed.redoStack);
     } catch {
@@ -294,8 +351,15 @@
     // Replay lock state
     el.canvasFrame.classList.toggle('is-replaying', isReplaying);
     el.grid.classList.toggle('is-locked', isReplaying);
-    el.grid.setAttribute('aria-readonly', String(isReplaying));
+    el.grid.setAttribute('aria-disabled', String(isReplaying));
     el.replayLockBadge.hidden = !isReplaying;
+
+    if (el.replayStatusLive && isReplaying !== lastAnnouncedReplayState) {
+      lastAnnouncedReplayState = isReplaying;
+      el.replayStatusLive.textContent = isReplaying
+        ? 'Replay running. Edits locked.'
+        : 'Replay stopped. Edits unlocked.';
+    }
 
     // History & tool button states
     el.btnUndo.disabled = isReplaying || undoStack.length === 0;
@@ -367,12 +431,23 @@
   }
 
   function setReplaySpeed(speed) {
+    if (speed !== 1 && speed !== 2 && speed !== 4) return;
     replaySpeed = speed;
     el.speedButtons.forEach((btn) => {
       const isMatch = Number(btn.dataset.speed) === speed;
       btn.classList.toggle('is-active', isMatch);
       btn.setAttribute('aria-pressed', String(isMatch));
     });
+
+    // Apply speed change immediately to the currently pending replay timer.
+    if (isReplaying && replayTimer !== null && replayTimerFn !== null) {
+      const elapsed = Date.now() - replayTimerScheduledAt;
+      const newTotalDelay = Math.max(replayTimerMinDelay, Math.round(replayTimerBaseDelay / replaySpeed));
+      const remainingDelay = Math.max(0, newTotalDelay - elapsed);
+      window.clearTimeout(replayTimer);
+      replayTimer = window.setTimeout(replayTimerFn, remainingDelay);
+      replayTimerScheduledAt = Date.now() - (newTotalDelay - remainingDelay);
+    }
   }
 
   function toggleGridlines() {
@@ -385,6 +460,16 @@
   /* -------------------------------------------------------------------------
    * Pointer Painting (Event Delegation on #pixel-grid)
    * ---------------------------------------------------------------------- */
+  function isPointerOutsideGrid(e) {
+    const rect = el.grid.getBoundingClientRect();
+    return (
+      e.clientX < rect.left ||
+      e.clientX > rect.right ||
+      e.clientY < rect.top ||
+      e.clientY > rect.bottom
+    );
+  }
+
   function getCellFromPointerEvent(e) {
     // Use elementFromPoint so touch/pen drags track across cells accurately
     // even when browsers apply implicit pointer capture on pointerdown.
@@ -515,16 +600,32 @@
   }
 
   function handleGridPointerMove(e) {
+    if (isPointerOutsideGrid(e)) {
+      updateCursorReadout(null);
+      if (isDrawing && (activePointerId === null || e.pointerId === activePointerId)) {
+        lastPaintedIndex = null;
+      }
+      return;
+    }
+
     const cell = getCellFromPointerEvent(e);
     updateCursorReadout(cell);
 
     if (!isDrawing || isReplaying) return;
     if (activePointerId !== null && e.pointerId !== activePointerId) return;
+    // Inside grid bounds over a gap between cells: do not reset lastPaintedIndex.
     if (!cell) return;
 
     const index = Number(cell.dataset.index);
     paintLineDuringStroke(lastPaintedIndex, index);
     lastPaintedIndex = index;
+  }
+
+  function handleGridPointerLeave(e) {
+    updateCursorReadout(null);
+    if (isDrawing && (activePointerId === null || e.pointerId === activePointerId) && isPointerOutsideGrid(e)) {
+      lastPaintedIndex = null;
+    }
   }
 
   function handleWindowPointerUp(e) {
@@ -648,11 +749,28 @@
   /* -------------------------------------------------------------------------
    * Time-Lapse Replay Engine (Reads Directly from undoStack)
    * ---------------------------------------------------------------------- */
+  function scheduleReplayTimer(fn, baseDelay, minDelay) {
+    if (replayTimer !== null) {
+      window.clearTimeout(replayTimer);
+      replayTimer = null;
+    }
+    replayTimerFn = fn;
+    replayTimerBaseDelay = baseDelay;
+    replayTimerMinDelay = minDelay;
+    replayTimerScheduledAt = Date.now();
+
+    const delay = Math.max(minDelay, Math.round(baseDelay / replaySpeed));
+    replayTimer = window.setTimeout(fn, delay);
+  }
+
   function cancelReplay() {
     if (replayTimer !== null) {
       window.clearTimeout(replayTimer);
       replayTimer = null;
     }
+    replayTimerFn = null;
+    replayTimerBaseDelay = 0;
+    replayTimerScheduledAt = 0;
     isReplaying = false;
   }
 
@@ -663,6 +781,9 @@
     if (isDrawing) {
       commitActiveStroke();
     }
+
+    // Defensively guarantee only one replay timer can ever exist.
+    cancelReplay();
 
     isReplaying = true;
     replayStrokeIndex = 0;
@@ -675,8 +796,7 @@
     updateUI();
     updateReplayProgressUI(0, undoStack.length, 0);
 
-    const initialDelay = Math.max(10, Math.round(80 / replaySpeed));
-    replayTimer = window.setTimeout(runReplayStep, initialDelay);
+    scheduleReplayTimer(runReplayStep, 80, 10);
   }
 
   function runReplayStep() {
@@ -704,9 +824,10 @@
 
     if (replayChangeIndex < action.changes.length) {
       updateReplayProgressUI(replayStrokeIndex + 1, totalStrokes, progressPct);
-      const baseDelay = action.type === 'fill' ? REPLAY_BASE_FILL_DELAY : REPLAY_BASE_CELL_DELAY;
-      const delay = Math.max(4, Math.round(baseDelay / replaySpeed));
-      replayTimer = window.setTimeout(runReplayStep, delay);
+      let baseDelay = REPLAY_BASE_CELL_DELAY;
+      if (action.type === 'fill') baseDelay = REPLAY_BASE_FILL_DELAY;
+      else if (action.type === 'clear') baseDelay = REPLAY_BASE_CLEAR_DELAY;
+      scheduleReplayTimer(runReplayStep, baseDelay, 4);
       return;
     }
 
@@ -717,15 +838,11 @@
 
     if (replayStrokeIndex >= totalStrokes) {
       // Brief pause at 100% before unlocking controls cleanly
-      const endPause = Math.max(40, Math.round(180 / replaySpeed));
-      replayTimer = window.setTimeout(() => {
-        stopReplay();
-      }, endPause);
+      scheduleReplayTimer(stopReplay, 180, 40);
       return;
     }
 
-    const pauseDelay = Math.max(12, Math.round(REPLAY_BASE_STROKE_PAUSE / replaySpeed));
-    replayTimer = window.setTimeout(runReplayStep, pauseDelay);
+    scheduleReplayTimer(runReplayStep, REPLAY_BASE_STROKE_PAUSE, 12);
   }
 
   function stopReplay() {
@@ -735,7 +852,7 @@
   }
 
   /* -------------------------------------------------------------------------
-   * Clear Board & PNG Export
+   * Clear Board (Undoable) & PNG Export
    * ---------------------------------------------------------------------- */
   function clearBoard() {
     // Immediately cancel any active replay timer and unlock UI.
@@ -747,13 +864,27 @@
     lastPaintedIndex = null;
     currentStrokeChanges.clear();
 
-    gridState = new Array(CELL_COUNT).fill(null);
-    undoStack = [];
-    redoStack = [];
+    const changes = [];
+    for (let index = 0; index < CELL_COUNT; index += 1) {
+      const prevColor = gridState[index];
+      if (prevColor !== null) {
+        changes.push({ index, prevColor, nextColor: null });
+        gridState[index] = null;
+      }
+    }
 
-    saveState();
+    // Record Clear as a single undoable action (skip if board is already empty).
+    if (changes.length > 0) {
+      undoStack.push({
+        type: 'clear',
+        timestamp: Date.now(),
+        changes,
+      });
+      redoStack = [];
+      saveState();
+    }
+
     renderFullBoard();
-    updateReplayProgressUI(0, 0, 0);
     updateUI();
   }
 
@@ -835,7 +966,7 @@
     // Event delegation on parent #pixel-grid ONLY (no per-cell listeners)
     el.grid.addEventListener('pointerdown', handleGridPointerDown);
     el.grid.addEventListener('pointermove', handleGridPointerMove);
-    el.grid.addEventListener('pointerleave', () => updateCursorReadout(null));
+    el.grid.addEventListener('pointerleave', handleGridPointerLeave);
 
     // Attach end listeners on window so releasing outside the grid ends the stroke
     window.addEventListener('pointerup', handleWindowPointerUp);

@@ -54,7 +54,7 @@
           <span>Redo</span>
         </button>
         <span class="menu-sep" aria-hidden="true"></span>
-        <button type="button" class="bar-btn bar-btn--clear" id="btn-clear" title="Clear board and history">
+        <button type="button" class="bar-btn bar-btn--clear" id="btn-clear" title="Clear board (undoable)">
           <svg class="px-icon" viewBox="0 0 16 16" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true">
             <rect x="5" y="1" width="6" height="2" fill="currentColor" />
             <rect x="2" y="3" width="12" height="2" fill="currentColor" />
@@ -106,7 +106,7 @@
               <rect x="2" y="8" width="9" height="2" fill="currentColor" />
               <rect x="2" y="10" width="7" height="2" fill="currentColor" />
               <rect x="3" y="12" width="11" height="2" fill="currentColor" />
-              <rect x="5" y="7" width="4" height="3" fill="#3a3742" />
+              <rect x="5" y="7" width="4" height="3" fill="var(--eraser-cutout, #3a3742)" />
             </svg>
           </button>
           <button type="button" class="tool-btn" data-tool="fill" aria-pressed="false" aria-label="Paint Bucket / Flood Fill (G)" title="Flood Fill (G)">
@@ -145,9 +145,9 @@
           <div
             id="pixel-grid"
             class="pixel-grid show-gridlines"
-            role="grid"
-            aria-label="16 by 16 pixel art grid"
-            aria-readonly="false"
+            role="group"
+            aria-label="16 by 16 pixel art canvas"
+            aria-disabled="false"
           ></div>
         </div>
       </section>
@@ -178,7 +178,7 @@
           </div>
         </section>
 
-        <section class="inspector-block inspector-block--info" aria-live="polite">
+        <section class="inspector-block inspector-block--info">
           <div class="inspector-head">
             <h2 class="inspector-title">Info</h2>
           </div>
@@ -246,6 +246,7 @@
       </div>
 
       <div class="timeline-readout">
+        <span class="sr-only" id="replay-status-live" role="status" aria-live="polite"></span>
         <span class="lock-status mono" id="replay-lock-badge" hidden>LOCKED · REPLAYING</span>
         <span class="step-counter mono" id="replay-step-text">Step 0 / 0</span>
       </div>

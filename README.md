@@ -1,8 +1,8 @@
-# PixelReplay — 16×16 Pixel Art Studio
+# PixelReplay — 16×16 Sprite Editor
 
-A tactile, zero-dependency **16×16 DOM-grid pixel art editor** with grouped Undo/Redo history, iterative Flood Fill, crisp 512×512 PNG export, `localStorage` persistence, and a real-time **Time-Lapse Replay** engine.
+A zero-dependency **16×16 DOM-grid sprite editor** with a matte warm-charcoal workstation layout, grouped branching Undo/Redo, undoable Clear, iterative Flood Fill, crisp 512×512 PNG export, `localStorage` persistence, and a real-time **Time-Lapse Replay** engine.
 
-Built strictly with **Vanilla HTML5, CSS3, and ES6+ JavaScript**. The main 16×16 canvas uses 256 pure `<div>` elements inside a CSS Grid (`grid-template-columns: repeat(16, 1fr)`) with zero external libraries or icon packs. An offscreen `<canvas>` is created temporarily only inside `exportPNG()` to download artwork.
+Built strictly with **Vanilla HTML5, CSS3, and ES6+ JavaScript**. The main 16×16 canvas is 256 pure `<div>` elements inside a CSS Grid (`grid-template-columns: repeat(16, 1fr)`) with zero external fonts, frameworks, or icon packs. An offscreen `<canvas>` is created temporarily only inside `exportPNG()` to download artwork.
 
 ![PixelReplay Demo](./assets/demo.gif)
 
@@ -10,17 +10,18 @@ Built strictly with **Vanilla HTML5, CSS3, and ES6+ JavaScript**. The main 16×1
 
 ## Features
 
-- **Pure DOM 16×16 Grid:** 256 data-attributed cells (`data-index`, `data-row`, `data-col`) with subtle empty-cell checkerboard backdrop, toggleable hairline gridlines, and hover outlines.
-- **Event Delegation & Smooth Pointer Painting:** `pointerdown` and `pointermove` are attached solely to the parent `#pixel-grid` container (no 256 per-cell listeners). `pointerup` and `pointercancel` listen on `window` so releasing outside the canvas cleanly ends the stroke. Uses `document.elementFromPoint()` for accurate touch and mouse drag tracking.
+- **Pure DOM 16×16 Grid:** 256 data-attributed cells (`data-index`, `data-row`, `data-col`) over a matte checkerboard backdrop with toggleable hairline gridlines and a dual black/white hover reticle.
+- **Event Delegation & Smooth Pointer Painting:** `pointerdown`, `pointermove`, and `pointerleave` attach solely to `#pixel-grid` (0 per-cell listeners). `pointerup` and `pointercancel` attach to `window` so releasing outside the canvas cleanly ends the stroke. Uses `document.elementFromPoint()` for touch/mouse accuracy and Bresenham line interpolation (`paintLineDuringStroke`) so fast drags fill gaps. Leaving the grid bounds resets `lastPaintedIndex` (gaps inside the grid do not).
 - **Tools:**
-  - **Brush (`B`)** — Paints single cells or continuous drag strokes.
-  - **Eraser (`E`)** — Clears cells back to `null` (transparent).
-  - **Paint Bucket / Flood Fill (`G`)** — Iterative BFS flood fill recorded as a single undoable action.
-- **Curated 16-Color Palette + Custom Picker:** Synchronized swatch selector, native `<input type="color">`, and live uppercase hex readout.
-- **Grouped, Branching Undo / Redo:** Each continuous drag stroke or flood fill is pushed as one action; making a new edit clears `redoStack`.
-- **Time-Lapse Replay Engine:** Replays recorded strokes from scratch with dynamic `1x`, `2x`, and `4x` speed switching, animated progress bar (`Step X / Y`), and a live `REPLAYING — EDITS LOCKED` lock badge.
-- **Crisp PNG Export:** Renders a transparent `512×512` offscreen `<canvas>` (`imageSmoothingEnabled = false`, 32×32 px per cell) and downloads `pixelreplay-artwork.png`.
-- **Auto-Save Persistence:** Persists `{ gridState, undoStack, redoStack }` to `localStorage` under `pixelreplay_state_v1` after every stroke, undo, redo, or clear.
+  - **Brush (`B`)** — Paints single pixels or continuous interpolated drag strokes.
+  - **Eraser (`E`)** — Clears pixels back to `null` (transparent).
+  - **Flood Fill (`G`)** — Iterative BFS flood fill recorded as a single undoable action.
+  - **Gridlines toggle** — Shows/hides crisp 1px cell gridlines (remains usable during replay).
+- **16-Color Paint Box + Custom Color Picker:** Synchronized swatch grid, foreground preview, native `<input type="color">`, and live uppercase hex readout. Default foreground color is warm amber `#F4B41B`.
+- **Grouped, Branching Undo / Redo + Undoable Clear:** Continuous drags, flood fills, and **Clear** actions each push one entry to `undoStack`; making a new edit after Undo clears `redoStack`.
+- **Time-Lapse Replay Engine:** Plays back `undoStack` from a blank grid with a single active timer (`scheduleReplayTimer`), immediate `1x` / `2x` / `4x` speed rescheduling mid-delay, stepped stroke ticks, `LOCKED · REPLAYING` status readout, safe **Stop** restore, and safe cancellation on **Clear**.
+- **Crisp PNG Export:** Offscreen `512×512` `<canvas>` (`imageSmoothingEnabled = false`, 32×32 px per pixel) downloads `pixelreplay-artwork.png`.
+- **Hardened `localStorage` Persistence:** Saves `{ gridState, undoStack, redoStack }` under `pixelreplay_state_v1` (never saves during replay). Resets both canvas and history if saved `gridState` is invalid, rejects unknown action types, invalid colors/indices, duplicate indices per action, and no-op entries (`prevColor === nextColor`).
 
 ---
 
@@ -28,13 +29,13 @@ Built strictly with **Vanilla HTML5, CSS3, and ES6+ JavaScript**. The main 16×1
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+Z` / `Cmd+Z` | Undo last stroke or flood fill |
+| `Ctrl+Z` / `Cmd+Z` | Undo last stroke, fill, or clear |
 | `Ctrl+Y` / `Cmd+Shift+Z` | Redo undone action |
 | `B` | Switch to **Brush** |
 | `E` | Switch to **Eraser** |
-| `G` | Switch to **Bucket Fill** |
+| `G` | Switch to **Flood Fill** |
 
-> All keyboard shortcuts are ignored while replay playback is active or when focus is inside an input field.
+> Art-changing shortcuts and controls are blocked while replay is active or when focus is inside an input field.
 
 ---
 
@@ -42,170 +43,65 @@ Built strictly with **Vanilla HTML5, CSS3, and ES6+ JavaScript**. The main 16×1
 
 ```text
 .
-├── index.html   # Semantic header, tool rail, 16×16 grid container, replay bar
-├── styles.css   # Dark studio theme, CSS Grid layout, responsive rules
-├── app.js       # Event delegation, Undo/Redo, Flood Fill, Replay, PNG export
-└── README.md    # Documentation and code-referenced answers
+├── index.html   # Top menu bar, 3-part docked workbench, timeline bar, inline SVG icons
+├── styles.css   # Matte warm-charcoal workstation theme, AA contrast, reduced-motion, responsive <768px
+├── app.js       # Event delegation, Bresenham strokes, Undo/Redo, Clear, Flood Fill, Replay, PNG export
+└── README.md    # Documentation, data schema, and replay logic
 ```
 
 ---
 
-## How the Undo/Redo Stack & Replay Engine Work
+## Data Structure & Persistence
 
-### State & Data Structures
+- `gridState` (`Array<string | null>` of length `256`): Flat source of truth mapping index `0–255` to a lowercase `#rrggbb` hex string or `null` (empty).
+- `undoStack` (`Array<Action>`): Chronological history of committed actions (`brush`, `eraser`, `fill`, `clear`). Also serves as the single source of truth for Replay.
+- `redoStack` (`Array<Action>`): Popped actions awaiting Redo; cleared (`redoStack = []`) when any new edit (including a non-empty `clear`) commits.
+- `currentStrokeChanges` (`Map<number, Change>`): Active stroke buffer keyed by `cellIndex` so each cell is recorded at most once per drag.
 
-- `gridState` (`Array<string | null>` of length `256`): Flat source of truth mapping cell index `0–255` to a normalized `#rrggbb` hex string or `null` (empty).
-- `undoStack` (`Array<Action>`): Chronological list of committed strokes and flood fills.
-- `redoStack` (`Array<Action>`): Undone actions waiting for redo; cleared (`redoStack = []`) whenever a new edit is committed (branching history rule).
-- `currentStrokeChanges` (`Map<number, CellChange>`): Active stroke buffer keyed by `cellIndex` so each touched cell is stored at most once per drag.
-
-Each committed action in `undoStack` follows this schema:
+Every action in `undoStack` / `redoStack` uses this exact schema:
 
 ```js
 {
-  type: 'brush' | 'eraser' | 'fill',
+  type: 'brush' | 'eraser' | 'fill' | 'clear',
   timestamp: 1734757365123,
   changes: [
-    { index: 18, prevColor: null, nextColor: '#22d3ee' },
-    // ...one entry per unique changed cell
+    { index: 18, prevColor: null, nextColor: '#f4b41b' },
+    // ...one unique entry per changed cell; no-ops (prevColor === nextColor) are skipped
   ]
 }
 ```
 
-### Replay Flow
+### Stroke Deduplication & Fast-Drag Handling
 
-1. Clicking **Play Replay** clears **only** the visible DOM cells (`renderBlankBoardDOM()`) while keeping `gridState` and `undoStack` untouched.
-2. `isReplaying` becomes `true`, locking pointer edits, tool switches, Undo, Redo, and PNG Export.
-3. A chained `setTimeout` loop (`runReplayStep`) steps through every cell change in `undoStack[0..length-1]`, recalculating the delay from the live `replaySpeed` variable on every scheduled frame.
-4. When playback ends—or when the user clicks **Stop Replay**—`stopReplay()` clears the timer and calls `renderFullBoard()` to guarantee the canvas matches `gridState`.
+1. During a drag, `paintLineDuringStroke(fromIndex, toIndex)` ([app.js](./app.js#L522-L552)) fills any skipped cells between pointer events using Bresenham's line algorithm.
+2. Each visited cell goes through `paintCellDuringStroke(index)` ([app.js](./app.js#L499-L520)), which guards `Map` writes with `!currentStrokeChanges.has(index)` and skips `prevColor === nextColor` so re-entering a cell never overwrites its original `prevColor`.
+3. Moving outside `el.grid.getBoundingClientRect()` (mouse `pointerleave` or touch `pointermove` out of bounds — [app.js](./app.js#L463-L471), [app.js](./app.js#L602-L629)) resets `lastPaintedIndex = null` so re-entering does not draw an unwanted line across the canvas. Gaps inside grid bounds do not reset it.
+4. On `window` `pointerup` / `pointercancel`, `commitActiveStroke()` ([app.js](./app.js#L554-L576)) pushes a single action if `currentStrokeChanges.size > 0`, clears `redoStack = []`, and persists to `localStorage`.
 
----
+### Undoable Clear
 
-## Required README Questions (Code-Referenced Answers)
+`clearBoard()` ([app.js](./app.js#L857-L889)) cancels any active replay first, collects all non-null cells as `{ index, prevColor, nextColor: null }`, pushes `{ type: 'clear', timestamp: Date.now(), changes }` to `undoStack`, clears `redoStack`, and saves. Clicking **Clear** on an already blank board is a no-op and pushes nothing. Because `clear` is a normal action in `undoStack`, **Undo**, **Redo**, **Replay**, step/stroke counters, timeline ticks, and `sanitizeStack()` all handle it uniformly.
 
-### Question 01
-> *"When I drag across 5 cells in one go, what exact data are you pushing to `undoStack`? And if my mouse moves over the same cell twice during that drag, how do you make sure you don't overwrite its original color?"*
+### Persistence Safety
 
-When you drag across 5 distinct empty cells with the Brush set to `#22d3ee`, **one single action object** is pushed to `undoStack` on `window` `pointerup` inside `commitActiveStroke()` ([app.js](./app.js#L469-L491)):
-
-```js
-// Exact shape pushed to undoStack for a 5-cell brush drag:
-{
-  type: 'brush', // activeStrokeTool || activeTool ('brush' | 'eraser')
-  timestamp: 1734757365123,
-  changes: [
-    { index: 18, prevColor: null, nextColor: '#22d3ee' },
-    { index: 19, prevColor: null, nextColor: '#22d3ee' },
-    { index: 20, prevColor: null, nextColor: '#22d3ee' },
-    { index: 21, prevColor: null, nextColor: '#22d3ee' },
-    { index: 22, prevColor: null, nextColor: '#22d3ee' },
-  ]
-}
-```
-
-To prevent overwriting a cell's original color when the pointer re-enters the same cell during the same drag, `paintCellDuringStroke(index)` ([app.js](./app.js#L414-L435)) guards writes into the `currentStrokeChanges` `Map` with `!currentStrokeChanges.has(index)`:
-
-```js
-function paintCellDuringStroke(index) {
-  const nextColor = activeStrokeTool === 'eraser' ? null : activeColor;
-
-  // Preserve the cell's ORIGINAL color from before the drag started.
-  // Dragging over the same cell index multiple times will never overwrite prevColor.
-  if (!currentStrokeChanges.has(index)) {
-    const prevColor = gridState[index];
-    if (prevColor !== nextColor) {
-      currentStrokeChanges.set(index, {
-        index,
-        prevColor,
-        nextColor,
-      });
-    }
-  }
-
-  if (gridState[index] !== nextColor) {
-    gridState[index] = nextColor;
-    renderCell(index, nextColor);
-    el.statusFilled.textContent = `${countFilledCells()}/${CELL_COUNT}`;
-  }
-}
-```
-
-Because `Map.prototype.has(index)` is already `true` on the second visit, the original `{ index, prevColor, nextColor }` entry is untouched. Also, if the cell was already the exact same color (`prevColor === nextColor`), nothing is recorded—avoiding empty no-op undo steps. On `pointerup` / `pointercancel`, `commitActiveStroke()` converts the `Map` values with `Array.from(currentStrokeChanges.values())`, pushes that single action to `undoStack`, resets `redoStack = []`, persists to `localStorage`, and clears `currentStrokeChanges`.
+- `saveState()` ([app.js](./app.js#L238-L247)) returns early when `isReplaying` is `true`, so a half-replayed frame is never persisted.
+- `loadState()` ([app.js](./app.js#L249-L287)) resets `gridState`, `undoStack`, and `redoStack` together if JSON parsing fails or if `gridState` is missing, not length 256, or contains an invalid cell value.
+- `sanitizeStack()` ([app.js](./app.js#L216-L236)) and `sanitizeChanges()` ([app.js](./app.js#L186-L214)) restrict `type` to `brush | eraser | fill | clear`, reject invalid indices/colors, drop duplicate indices within an action, and reject no-op entries (`prevColor === nextColor`).
 
 ---
 
-### Question 02
-> *"For the replay feature, are you reading from `undoStack` or a separate log? Show me what happens in your code if I change the speed or hit Clear Board while a replay is running."*
+## Replay Engine Logic
 
-PixelReplay reads **directly from `undoStack`** in chronological order (`0` → `undoStack.length - 1`). There is no separate replay log—every committed action in `undoStack` already contains the exact `{ type, timestamp, changes }` needed for both Undo/Redo and Time-Lapse Replay.
+Replay reads **directly from `undoStack`** (no separate log), so undone strokes in `redoStack` are automatically excluded:
 
-#### Changing Speed (`1x` / `2x` / `4x`) Mid-Replay
-
-Speed buttons are deliberately **not** disabled during playback. Clicking one immediately updates the live `replaySpeed` variable via `setReplaySpeed(speed)` ([app.js](./app.js#L369-L376)):
-
-```js
-function setReplaySpeed(speed) {
-  replaySpeed = speed;
-  el.speedButtons.forEach((btn) => {
-    const isMatch = Number(btn.dataset.speed) === speed;
-    btn.classList.toggle('is-active', isMatch);
-    btn.setAttribute('aria-pressed', String(isMatch));
-  });
-}
-```
-
-Inside `runReplayStep()` ([app.js](./app.js#L682-L729)), every next frame computes its `setTimeout` delay dynamically from the current `replaySpeed`, so speed changes take effect on the very next scheduled frame with no restart required:
-
-```js
-if (replayChangeIndex < action.changes.length) {
-  updateReplayProgressUI(replayStrokeIndex + 1, totalStrokes, progressPct);
-  const baseDelay = action.type === 'fill' ? REPLAY_BASE_FILL_DELAY : REPLAY_BASE_CELL_DELAY;
-  const delay = Math.max(4, Math.round(baseDelay / replaySpeed));
-  replayTimer = window.setTimeout(runReplayStep, delay);
-  return;
-}
-// ...
-const pauseDelay = Math.max(12, Math.round(REPLAY_BASE_STROKE_PAUSE / replaySpeed));
-replayTimer = window.setTimeout(runReplayStep, pauseDelay);
-```
-
-#### Hitting **Clear Board** Mid-Replay
-
-`clearBoard()` ([app.js](./app.js#L740-L758)) calls `cancelReplay()` ([app.js](./app.js#L651-L657)) as its very first step so no pending timeout can paint stale pixels onto the newly cleared board:
-
-```js
-function cancelReplay() {
-  if (replayTimer !== null) {
-    window.clearTimeout(replayTimer);
-    replayTimer = null;
-  }
-  isReplaying = false;
-}
-
-function clearBoard() {
-  // Immediately cancel any active replay timer and unlock UI.
-  cancelReplay();
-
-  isDrawing = false;
-  activePointerId = null;
-  activeStrokeTool = null;
-  currentStrokeChanges.clear();
-
-  gridState = new Array(CELL_COUNT).fill(null);
-  undoStack = [];
-  redoStack = [];
-
-  saveState();
-  renderFullBoard();
-  updateReplayProgressUI(0, 0, 0);
-  updateUI();
-}
-```
-
-This cancels the active `replayTimer`, sets `isReplaying = false`, wipes `gridState`, `undoStack`, and `redoStack`, saves the blank state to `localStorage`, clears the DOM grid, resets the progress bar to `Step 0 / 0` (`0%`), and calls `updateUI()` to unlock all tools and remove the `REPLAYING — EDITS LOCKED` badge.
+1. `startReplay()` ([app.js](./app.js#L777-L800)) defensively calls `cancelReplay()`, clears **only** the visible DOM (`renderBlankBoardDOM()`), sets `isReplaying = true` (locking edits, Undo/Redo, tools, palette, color picker, export, and shortcuts), and schedules the first step.
+2. `scheduleReplayTimer(fn, baseDelay, minDelay)` ([app.js](./app.js#L752-L764)) always clears any prior `replayTimer` before setting a new one, guaranteeing **at most one timer** runs at any time.
+3. `runReplayStep()` ([app.js](./app.js#L802-L846)) renders each `{ index, nextColor }` in chronological order with type-specific base delays (`75ms` brush/eraser, `18ms` fill, `10ms` clear, `160ms` inter-stroke pause at `1x`).
+4. `setReplaySpeed(speed)` ([app.js](./app.js#L433-L451)) updates `replaySpeed` (`1`, `2`, or `4`) and, if a replay timer is currently pending, calculates elapsed time and immediately reschedules that timer with the remaining delay at the new speed.
+5. `stopReplay()` ([app.js](./app.js#L848-L852)) cancels the timer, restores the authoritative `gridState` via `renderFullBoard()`, and unlocks controls. **Clear** calls `cancelReplay()` first, then records the undoable `clear` action (if non-empty) and renders the blank board.
 
 ---
 
 ## Running Locally
 
-Open `index.html` directly in any modern browser (uses standard defer script loading so it runs cleanly over both `file://` and local HTTP servers with zero build steps).
+Open `index.html` directly in any modern browser (uses standard deferred script loading so it works over both `file://` and local HTTP servers with zero build steps).

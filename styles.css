@@ -12,12 +12,10 @@
 
   --text-main: #eae6de;
   --text-dim: #b4aebd;
-  --text-muted: #7c7687;
+  --text-muted: #a8a2b3;
 
   --accent: #f4b41b;
-  --accent-dim: #b88714;
   --accent-ink: #1a181e;
-  --danger: #d9534f;
   --danger-bg: #4b2a2d;
 
   --checker-a: #33303a;
@@ -70,11 +68,24 @@ input {
   display: none !important;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* =========================================================================
  * Full-Viewport Application Shell (Zero-Scroll Desktop Frame)
  * ========================================================================= */
 .editor-shell {
   height: 100vh;
+  height: 100dvh;
   display: grid;
   grid-template-rows: var(--bar-h) minmax(0, 1fr) 44px;
   background: var(--chrome-desk);
@@ -240,6 +251,7 @@ input:focus-visible {
 }
 
 .tool-btn {
+  --eraser-cutout: var(--panel-bg);
   width: 36px;
   height: 36px;
   padding: 0;
@@ -255,6 +267,7 @@ input:focus-visible {
 }
 
 .tool-btn:hover:not(:disabled) {
+  --eraser-cutout: #45414f;
   background: #45414f;
   color: var(--text-main);
 }
@@ -266,6 +279,7 @@ input:focus-visible {
 
 .tool-btn.is-active,
 .tool-btn--toggle.is-on {
+  --eraser-cutout: var(--well-bg);
   background: var(--well-bg);
   color: var(--accent);
   border-color: var(--border-dark) var(--border-hi) var(--border-hi) var(--border-dark);
@@ -301,6 +315,7 @@ input:focus-visible {
   border-width: 1px;
   border-color: var(--border-dark) var(--border-hi) var(--border-hi) var(--border-dark);
   width: min(100%, calc(100vh - 134px), 640px);
+  width: min(100%, calc(100dvh - 134px), 640px);
   aspect-ratio: 1 / 1;
 }
 
@@ -461,6 +476,11 @@ input:focus-visible {
   cursor: pointer;
   border: 1px solid var(--border-dark);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.fg-swatch-label:focus-within {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .fg-swatch-preview {
@@ -824,5 +844,20 @@ input:focus-visible {
 
   .step-counter {
     text-align: left;
+  }
+}
+
+/* Respect user motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill {
+    transition: none;
+  }
+
+  .bar-btn:active:not(:disabled),
+  .tool-btn:active:not(:disabled),
+  .swatch-btn:active:not(:disabled),
+  .tl-btn:active:not(:disabled),
+  .speed-btn:active {
+    transform: none;
   }
 }

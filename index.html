@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PixelReplay — 16×16 Sprite Editor</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%231a181e'/%3E%3Crect x='2' y='2' width='4' height='4' fill='%23f4b41b'/%3E%3Crect x='6' y='2' width='4' height='4' fill='%23504c5a'/%3E%3Crect x='10' y='2' width='4' height='4' fill='%23eae6de'/%3E%3Crect x='2' y='6' width='4' height='4' fill='%23504c5a'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%23eae6de'/%3E%3Crect x='10' y='6' width='4' height='4' fill='%23f4b41b'/%3E%3Crect x='2' y='10' width='4' height='4' fill='%23eae6de'/%3E%3Crect x='6' y='10' width='4' height='4' fill='%23f4b41b'/%3E%3Crect x='10' y='10' width='4' height='4' fill='%23504c5a'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="editor-shell">
+    <!-- Compact Top Menu Bar (38px desktop) -->
+    <header class="menu-bar">
+      <div class="brand">
+        <svg class="px-icon brand-icon" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="1" y="1" width="14" height="14" fill="#1a181e" />
+          <rect x="2" y="2" width="4" height="4" fill="#f4b41b" />
+          <rect x="6" y="2" width="4" height="4" fill="#504c5a" />
+          <rect x="10" y="2" width="4" height="4" fill="#eae6de" />
+          <rect x="2" y="6" width="4" height="4" fill="#504c5a" />
+          <rect x="6" y="6" width="4" height="4" fill="#eae6de" />
+          <rect x="10" y="6" width="4" height="4" fill="#f4b41b" />
+          <rect x="2" y="10" width="4" height="4" fill="#eae6de" />
+          <rect x="6" y="10" width="4" height="4" fill="#f4b41b" />
+          <rect x="10" y="10" width="4" height="4" fill="#504c5a" />
+        </svg>
+        <h1 class="brand-title">PixelReplay</h1>
+        <span class="brand-dim mono">16×16</span>
+      </div>
+
+      <nav class="menu-actions" aria-label="Document actions">
+        <button type="button" class="bar-btn" id="btn-undo" title="Undo (Ctrl+Z / Cmd+Z)" disabled>
+          <svg class="px-icon" viewBox="0 0 16 16" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="5" y="3" width="2" height="2" fill="currentColor" />
+            <rect x="3" y="5" width="2" height="2" fill="currentColor" />
+            <rect x="1" y="7" width="11" height="2" fill="currentColor" />
+            <rect x="3" y="9" width="2" height="2" fill="currentColor" />
+            <rect x="5" y="11" width="2" height="2" fill="currentColor" />
+            <rect x="12" y="8" width="2" height="4" fill="currentColor" />
+            <rect x="9" y="12" width="5" height="2" fill="currentColor" />
+          </svg>
+          <span>Undo</span>
+        </button>
+        <button type="button" class="bar-btn" id="btn-redo" title="Redo (Ctrl+Y / Cmd+Shift+Z)" disabled>
+          <svg class="px-icon" viewBox="0 0 16 16" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="9" y="3" width="2" height="2" fill="currentColor" />
+            <rect x="11" y="5" width="2" height="2" fill="currentColor" />
+            <rect x="4" y="7" width="11" height="2" fill="currentColor" />
+            <rect x="11" y="9" width="2" height="2" fill="currentColor" />
+            <rect x="9" y="11" width="2" height="2" fill="currentColor" />
+            <rect x="2" y="8" width="2" height="4" fill="currentColor" />
+            <rect x="2" y="12" width="5" height="2" fill="currentColor" />
+          </svg>
+          <span>Redo</span>
+        </button>
+        <span class="menu-sep" aria-hidden="true"></span>
+        <button type="button" class="bar-btn bar-btn--clear" id="btn-clear" title="Clear board and history">
+          <svg class="px-icon" viewBox="0 0 16 16" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="5" y="1" width="6" height="2" fill="currentColor" />
+            <rect x="2" y="3" width="12" height="2" fill="currentColor" />
+            <rect x="3" y="5" width="2" height="9" fill="currentColor" />
+            <rect x="11" y="5" width="2" height="9" fill="currentColor" />
+            <rect x="7" y="6" width="2" height="6" fill="currentColor" />
+            <rect x="3" y="13" width="10" height="2" fill="currentColor" />
+          </svg>
+          <span>Clear</span>
+        </button>
+        <span class="menu-sep" aria-hidden="true"></span>
+        <button type="button" class="bar-btn bar-btn--export" id="btn-export" title="Export artwork as 512×512 PNG">
+          <svg class="px-icon" viewBox="0 0 16 16" width="14" height="14" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="7" y="1" width="2" height="8" fill="currentColor" />
+            <rect x="4" y="6" width="2" height="2" fill="currentColor" />
+            <rect x="10" y="6" width="2" height="2" fill="currentColor" />
+            <rect x="6" y="8" width="4" height="2" fill="currentColor" />
+            <rect x="2" y="12" width="12" height="2" fill="currentColor" />
+            <rect x="2" y="10" width="2" height="2" fill="currentColor" />
+            <rect x="12" y="10" width="2" height="2" fill="currentColor" />
+          </svg>
+          <span>Export PNG</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- 3-Part Docked Workbench -->
+    <main class="workbench">
+      <!-- Narrow Left Tool Strip -->
+      <aside class="tool-strip" aria-label="Drawing tools">
+        <div class="tool-stack" role="group" aria-label="Active tool">
+          <button type="button" class="tool-btn is-active" data-tool="brush" aria-pressed="true" aria-label="Brush (B)" title="Brush (B)">
+            <svg class="px-icon" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="10" y="2" width="3" height="2" fill="currentColor" />
+              <rect x="9" y="3" width="4" height="3" fill="currentColor" />
+              <rect x="8" y="5" width="3" height="2" fill="currentColor" />
+              <rect x="6" y="6" width="4" height="3" fill="currentColor" />
+              <rect x="5" y="8" width="3" height="2" fill="currentColor" />
+              <rect x="3" y="9" width="4" height="3" fill="currentColor" />
+              <rect x="2" y="11" width="3" height="3" fill="currentColor" />
+              <rect x="1" y="13" width="2" height="2" fill="currentColor" />
+            </svg>
+          </button>
+          <button type="button" class="tool-btn" data-tool="eraser" aria-pressed="false" aria-label="Eraser (E)" title="Eraser (E)">
+            <svg class="px-icon" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="7" y="2" width="5" height="2" fill="currentColor" />
+              <rect x="5" y="4" width="8" height="2" fill="currentColor" />
+              <rect x="3" y="6" width="10" height="2" fill="currentColor" />
+              <rect x="2" y="8" width="9" height="2" fill="currentColor" />
+              <rect x="2" y="10" width="7" height="2" fill="currentColor" />
+              <rect x="3" y="12" width="11" height="2" fill="currentColor" />
+              <rect x="5" y="7" width="4" height="3" fill="#3a3742" />
+            </svg>
+          </button>
+          <button type="button" class="tool-btn" data-tool="fill" aria-pressed="false" aria-label="Paint Bucket / Flood Fill (G)" title="Flood Fill (G)">
+            <svg class="px-icon" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="5" y="2" width="2" height="2" fill="currentColor" />
+              <rect x="7" y="3" width="2" height="2" fill="currentColor" />
+              <rect x="4" y="4" width="7" height="2" fill="currentColor" />
+              <rect x="2" y="6" width="10" height="2" fill="currentColor" />
+              <rect x="3" y="8" width="8" height="2" fill="currentColor" />
+              <rect x="4" y="10" width="5" height="2" fill="currentColor" />
+              <rect x="12" y="9" width="2" height="2" fill="currentColor" />
+              <rect x="11" y="11" width="3" height="3" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+
+        <span class="strip-sep" aria-hidden="true"></span>
+
+        <button type="button" class="tool-btn tool-btn--toggle is-on" id="btn-gridlines" aria-pressed="true" aria-label="Toggle gridlines" title="Toggle Gridlines">
+          <svg class="px-icon" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="1" y="1" width="14" height="1" fill="currentColor" />
+            <rect x="1" y="5" width="14" height="1" fill="currentColor" />
+            <rect x="1" y="10" width="14" height="1" fill="currentColor" />
+            <rect x="1" y="14" width="14" height="1" fill="currentColor" />
+            <rect x="1" y="1" width="1" height="14" fill="currentColor" />
+            <rect x="5" y="1" width="1" height="14" fill="currentColor" />
+            <rect x="10" y="1" width="1" height="14" fill="currentColor" />
+            <rect x="14" y="1" width="1" height="14" fill="currentColor" />
+          </svg>
+        </button>
+      </aside>
+
+      <!-- Recessed Center Canvas Well -->
+      <section class="canvas-well" id="canvas-frame" aria-label="Pixel art canvas">
+        <div class="canvas-bezel">
+          <div
+            id="pixel-grid"
+            class="pixel-grid show-gridlines"
+            role="grid"
+            aria-label="16 by 16 pixel art grid"
+            aria-readonly="false"
+          ></div>
+        </div>
+      </section>
+
+      <!-- Narrow Right Inspector Strip -->
+      <aside class="inspector-strip" aria-label="Palette and canvas inspector">
+        <section class="inspector-block">
+          <div class="inspector-head">
+            <h2 class="inspector-title">Palette</h2>
+            <span class="inspector-meta mono">16</span>
+          </div>
+          <div class="swatch-grid" id="palette-grid" role="group" aria-label="16-color swatch palette"></div>
+        </section>
+
+        <section class="inspector-block">
+          <div class="inspector-head">
+            <h2 class="inspector-title">Color</h2>
+          </div>
+          <div class="fg-picker-box">
+            <label class="fg-swatch-label" for="custom-color-input" title="Choose foreground color">
+              <span class="fg-swatch-preview" id="fg-swatch-preview"></span>
+              <input type="color" id="custom-color-input" value="#f4b41b" aria-label="Custom foreground color picker" />
+            </label>
+            <div class="fg-meta">
+              <span class="fg-caption">FG HEX</span>
+              <span class="fg-hex mono" id="color-hex-readout">#F4B41B</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="inspector-block inspector-block--info" aria-live="polite">
+          <div class="inspector-head">
+            <h2 class="inspector-title">Info</h2>
+          </div>
+          <dl class="info-table mono">
+            <div class="info-row">
+              <dt>POS</dt>
+              <dd id="cursor-coords">X: —  Y: —</dd>
+            </div>
+            <div class="info-row">
+              <dt>PIX</dt>
+              <dd id="status-filled">0/256</dd>
+            </div>
+            <div class="info-row">
+              <dt>STRK</dt>
+              <dd id="status-strokes">0</dd>
+            </div>
+          </dl>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Compact Bottom Replay Timeline Bar -->
+    <footer class="timeline-bar" aria-label="Replay timeline">
+      <div class="timeline-transport">
+        <button type="button" class="tl-btn tl-btn--play" id="btn-replay" title="Play stroke time-lapse" disabled>
+          <svg class="px-icon" viewBox="0 0 16 16" width="12" height="12" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="3" y="2" width="2" height="12" fill="currentColor" />
+            <rect x="5" y="3" width="2" height="10" fill="currentColor" />
+            <rect x="7" y="4" width="2" height="8" fill="currentColor" />
+            <rect x="9" y="5" width="2" height="6" fill="currentColor" />
+            <rect x="11" y="6" width="2" height="4" fill="currentColor" />
+            <rect x="13" y="7" width="1" height="2" fill="currentColor" />
+          </svg>
+          <span>Play</span>
+        </button>
+        <button type="button" class="tl-btn tl-btn--stop" id="btn-replay-stop" title="Stop replay and restore canvas" disabled>
+          <svg class="px-icon" viewBox="0 0 16 16" width="12" height="12" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="3" y="3" width="10" height="10" fill="currentColor" />
+          </svg>
+          <span>Stop</span>
+        </button>
+
+        <span class="menu-sep" aria-hidden="true"></span>
+
+        <div class="speed-group" role="group" aria-label="Replay speed">
+          <button type="button" class="speed-btn is-active" data-speed="1" aria-pressed="true">1x</button>
+          <button type="button" class="speed-btn" data-speed="2" aria-pressed="false">2x</button>
+          <button type="button" class="speed-btn" data-speed="4" aria-pressed="false">4x</button>
+        </div>
+      </div>
+
+      <div class="timeline-scrubber">
+        <div
+          class="progress-track"
+          role="progressbar"
+          id="replay-progress"
+          aria-label="Replay progress"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <div class="progress-fill" id="replay-progress-fill"></div>
+          <div class="progress-ticks" id="replay-ticks" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div class="timeline-readout">
+        <span class="lock-status mono" id="replay-lock-badge" hidden>LOCKED · REPLAYING</span>
+        <span class="step-counter mono" id="replay-step-text">Step 0 / 0</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
